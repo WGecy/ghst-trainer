@@ -8,10 +8,10 @@ use crate::parts_data::{
 
 /// Player > Money > BuckMe: (row id, label, dollars). Each is one press, paid by the game's own deposit.
 pub const BUCKME_PRESETS: [(&str, &str, i64); 4] = [
-    ("bank.add.10000", "+$10,000 to BuckMe", 10_000),
-    ("bank.add.100000", "+$100,000 to BuckMe", 100_000),
-    ("bank.add.1000000", "+$1,000,000 to BuckMe", 1_000_000),
-    ("bank.add.10000000", "+$10,000,000 to BuckMe", 10_000_000),
+    ("bank.add.10000", "+$10,000 到 BuckMe", 10_000),
+    ("bank.add.100000", "+$100,000 到 BuckMe", 100_000),
+    ("bank.add.1000000", "+$1,000,000 到 BuckMe", 1_000_000),
+    ("bank.add.10000000", "+$10,000,000 到 BuckMe", 10_000_000),
 ];
 
 /// The dollars of a BuckMe row, if `id` is one.

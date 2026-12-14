@@ -410,7 +410,9 @@ impl Canvas {
                 let a = f32::from(src[3]) * cover;
                 for (d, &v) in self.px[at..at + 4].iter_mut().zip(src) {
                     let sv = f32::from(v) * cover;
-                    *d = (sv + f32::from(*d) * (1.0 - a / 255.0)).round().clamp(0.0, 255.0) as u8;
+                    *d = (sv + f32::from(*d) * (1.0 - a / 255.0))
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
                 }
             }
         }
@@ -435,9 +437,9 @@ impl Canvas {
             }
             first = false;
             if shadow {
-                self.blit_glyph(g, pen, y + 1, T.shadow, clip);
+                self.blit_glyph(&g, pen, y + 1, T.shadow, clip);
             }
-            self.blit_glyph(g, pen, y, colour, clip);
+            self.blit_glyph(&g, pen, y, colour, clip);
             pen += g.advance;
         }
     }
@@ -480,37 +482,57 @@ fn scale_alpha(c: Colour, factor: f32) -> Colour {
 }
 
 /// `text` broken into lines no wider than `width`.
+///
+/// Chinese has no spaces between words, so a line may be broken between any two
+/// characters; a run of Latin is only broken when it is wider than a line on its own,
+/// and then at the last space when there is one.
 fn wrap(atlas: &Atlas, text: &str, width: i32) -> Vec<String> {
     let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in text.split_whitespace() {
-        let candidate = if line.is_empty() {
-            word.to_owned()
-        } else {
-            format!("{line} {word}")
-        };
-        if atlas.measure(&candidate) > width && !line.is_empty() {
-            lines.push(std::mem::replace(&mut line, word.to_owned()));
-        } else {
-            line = candidate;
+    let mut line: Vec<char> = Vec::new();
+    let mut w = 0i32;
+    for c in text.chars() {
+        if c == '\n' {
+            lines.push(line.iter().collect::<String>().trim_end().to_owned());
+            line.clear();
+            w = 0;
+            continue;
         }
+        if c == ' ' && line.is_empty() {
+            continue;
+        }
+        let cw = atlas.advance(c);
+        if w + cw > width && !line.is_empty() {
+            let mut cut = line.len();
+            if c.is_ascii_alphanumeric()
+                && let Some(sp) = line.iter().rposition(|&ch| ch == ' ')
+                && sp + 1 < line.len()
+            {
+                cut = sp;
+            }
+            let rest: Vec<char> = line.split_off(cut);
+            lines.push(line.iter().collect::<String>().trim_end().to_owned());
+            line = rest.into_iter().skip_while(|&ch| ch == ' ').collect();
+            w = line.iter().map(|&ch| atlas.advance(ch)).sum();
+        }
+        line.push(c);
+        w += cw;
     }
     if !line.is_empty() {
-        lines.push(line);
+        lines.push(line.into_iter().collect());
     }
     lines
 }
 
 fn trunc(atlas: &Atlas, text: &str, maxw: i32) -> String {
+    const ELLIPSIS: &str = "…";
     if atlas.measure(text) <= maxw {
         return text.to_owned();
     }
     let mut t = text.to_owned();
-    while !t.is_empty() && atlas.measure(&(t.clone() + "...")) > maxw {
+    while !t.is_empty() && atlas.measure(&(t.clone() + ELLIPSIS)) > maxw {
         t.pop();
     }
-    t.push_str("...");
-    t
+    t + ELLIPSIS
 }
 
 /// Paints `view` at `fonts.scale` (1: a 1080-line picture).
@@ -611,7 +633,18 @@ pub fn paint_with(view: &View, fonts: &Fonts, anim: &Anim) -> Layers {
         c.rrect_outline(ox, oy, pw, ph, f(T.radius_panel), stroke(1.0), T.edge);
         if let Some(pv) = &view.preview {
             let colours = [ink_top, ink_bot, head_top, head_bot];
-            draw_preview(c, fonts, pv, ox, box_top as f32, pw, f(BOX_H), colours, s, &stroke);
+            draw_preview(
+                c,
+                fonts,
+                pv,
+                ox,
+                box_top as f32,
+                pw,
+                f(BOX_H),
+                colours,
+                s,
+                &stroke,
+            );
         }
     }
 
@@ -665,7 +698,15 @@ fn draw_preview(
     let cap_h = f(BOX_CAPTION);
     // Where a face's capitals start, from their top (the Dots face: 7 dots).
     let cap_top = |atlas: &Atlas| atlas.glyph('P').map_or(atlas.ascent, |g| g.top);
-    c.rrect_outline(bx - one, by - one, bw + 2.0 * one, bh + 2.0 * one, radius + one, one, T.ring);
+    c.rrect_outline(
+        bx - one,
+        by - one,
+        bw + 2.0 * one,
+        bh + 2.0 * one,
+        radius + one,
+        one,
+        T.ring,
+    );
     c.rrect_grad_v(bx, by, bw, bh, radius, ink_top, ink_bot);
     c.rrect_grad_v(bx, by, bw, head, radius, head_top, head_bot);
     c.fill(
@@ -690,7 +731,16 @@ fn draw_preview(
     let label = "PREVIEW";
     let label_top = by + f(14.0);
     let lx = (bx + f(18.0)).round() as i32;
-    c.text(&fonts.bold, lx, (label_top as i32) + cap_top(&fonts.bold), label, T.mist, true, None, 0);
+    c.text(
+        &fonts.bold,
+        lx,
+        (label_top as i32) + cap_top(&fonts.bold),
+        label,
+        T.mist,
+        true,
+        None,
+        0,
+    );
     let lw = fonts.bold.measure(label) as f32;
     let star_x = bx + f(18.0) + lw + f(12.0);
     one_star(c, STAR_NEW, star_x, by + head / 2.0, f(5.5));
@@ -729,14 +779,27 @@ fn draw_preview(
         None => {
             c.rrect_fill(wx, wy, ww, wh, f(8.0), fade(T.ink_deep, 0.6));
             c.rrect_outline(wx, wy, ww, wh, f(8.0), one, fade(T.edge, 0.9));
-            let title = "No picture";
-            let path = trunc(&fonts.help, &crate::picture::shown_path(pv.kind, &pv.key), (ww - f(24.0)) as i32);
+            let title = "没有图片";
+            let path = trunc(
+                &fonts.help,
+                &crate::picture::shown_path(pv.kind, &pv.key),
+                (ww - f(24.0)) as i32,
+            );
             let th = cap_top(&fonts.bold);
             let ph = cap_top(&fonts.help);
             let gap = f(10.0) as i32;
             let top = (wy + wh / 2.0) as i32 - (th + gap + ph) / 2;
             let cx = (wx + ww / 2.0) as i32;
-            c.text(&fonts.bold, cx - fonts.bold.measure(title) / 2, top + th, title, T.mist, true, None, 0);
+            c.text(
+                &fonts.bold,
+                cx - fonts.bold.measure(title) / 2,
+                top + th,
+                title,
+                T.mist,
+                true,
+                None,
+                0,
+            );
             c.text(
                 &fonts.help,
                 cx - fonts.help.measure(&path) / 2,
@@ -767,7 +830,14 @@ fn draw_preview(
         cy0 as i32 + one as i32,
         fade(T.edge, 0.8),
     );
-    c.rrect_fill(bx + f(16.0), cy0 + (cap_h - f(20.0)) / 2.0, f(3.5), f(20.0), f(1.75), T.ecto);
+    c.rrect_fill(
+        bx + f(16.0),
+        cy0 + (cap_h - f(20.0)) / 2.0,
+        f(3.5),
+        f(20.0),
+        f(1.75),
+        T.ecto,
+    );
     let caption = trunc(&fonts.body, &pv.caption, (bw - f(30.0) - f(18.0)) as i32);
     c.text(
         &fonts.body,
@@ -888,7 +958,7 @@ fn draw_chrome(
     }
 
     // Status chip.
-    let status = if view.ready { "Ready" } else { "Starting" };
+    let status = if view.ready { "就绪" } else { "启动中" };
     let col = if view.ready {
         T.ecto
     } else {
@@ -949,7 +1019,7 @@ fn draw_chrome(
         } else {
             T.fog
         };
-        icon(c, tab_icon(tab.name), cx, y_tabs + f(25.0), col, s);
+        icon(c, tab_icon(i), cx, y_tabs + f(25.0), col, s);
         star(c, tab.badge, cx + f(16.0), y_tabs + f(12.0), f(4.0));
     }
 
@@ -1002,18 +1072,20 @@ fn draw_chrome(
     draw_hints(c, fonts, view, anim, ox, y_hint, f(HINT), pw, s, stroke);
 }
 
-fn tab_icon(name: &str) -> &'static str {
-    match name {
-        "Player" => "player",
-        "Character" => "character",
-        "Weapons" => "weapons",
-        "Vehicles" => "vehicles",
-        "Motorbikes" => "motorbikes",
-        "Boats" => "boats",
-        "Aircraft" => "aircraft",
-        "Teleport" => "teleport",
-        "World" => "world",
-        "Settings" => "settings",
+fn tab_icon(index: usize) -> &'static str {
+    // By position: the tabs are the menu's first pages, in a fixed order,
+    // whatever language their names are in.
+    match index {
+        0 => "player",
+        1 => "character",
+        2 => "weapons",
+        3 => "vehicles",
+        4 => "motorbikes",
+        5 => "boats",
+        6 => "aircraft",
+        7 => "teleport",
+        8 => "world",
+        9 => "settings",
         _ => "player",
     }
 }
@@ -1251,7 +1323,7 @@ fn draw_search(
     let tx = (fx + f(40.0)).round() as i32;
     let ty = (fy + f(23.0)).round() as i32;
     if sv.query.is_empty() {
-        let hint = format!("Type to search {} {}", sv.total, sv.noun);
+        let hint = format!("输入以搜索 {} 个{}", sv.total, sv.noun);
         c.text(
             &fonts.body,
             tx + f(4.0).round() as i32,
@@ -1315,11 +1387,10 @@ fn draw_empty(
     // x-shaped eyes: overdraw the default eyes by painting after, using a slightly larger ghost then...
     // The ghost helper already draws eyes in ink-bot; fade mist body is enough.
     let q = view.search.as_ref().map(|s| s.query.as_str()).unwrap_or("");
-    let noun = view.search.as_ref().map(|s| s.noun).unwrap_or("models");
-    let noun = noun.trim_end_matches('s');
+    let noun = view.search.as_ref().map(|s| s.noun).unwrap_or("项目");
     let title = {
         let inner = trunc(&fonts.body, q, f(200.0) as i32);
-        format!("No {noun} matches \"{inner}\"")
+        format!("没有匹配“{inner}”的{noun}")
     };
     let tw = fonts.body.measure(&title);
     c.text(
@@ -1332,7 +1403,7 @@ fn draw_empty(
         None,
         0,
     );
-    let sub = "Check the spelling, or clear the search.";
+    let sub = "检查拼写，或清除搜索。";
     let sw = fonts.help.measure(sub);
     c.text(
         &fonts.help,
@@ -1344,7 +1415,7 @@ fn draw_empty(
         None,
         0,
     );
-    let chip = "Clear search";
+    let chip = "清除搜索";
     let cw = fonts.bold.measure(chip) as f32 + f(28.0);
     c.rrect_outline(
         cx - cw / 2.0,
@@ -2034,57 +2105,57 @@ fn draw_hints(
         match kind {
             HintMode::Search => {
                 x = keycap(c, fonts, x, cy, "A-Z", None, s, &stroke) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Type", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "输入", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "", Some('u'), s, &stroke);
                 x = keycap(c, fonts, x, cy, "", Some('d'), s, &stroke) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Move", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "移动", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Enter", None, s, &stroke) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Select", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "选择", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Bksp", None, s, &stroke) + f(6.0);
-                label_hint(c, fonts, x, cy, "Erase", s);
+                label_hint(c, fonts, x, cy, "删除", s);
             }
             HintMode::Slider => {
                 x = keycap(c, fonts, x, cy, "", Some('l'), s, &stroke);
                 x = keycap(c, fonts, x, cy, "", Some('r'), s, &stroke) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Adjust", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "调整", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Bksp", None, s, &stroke) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Back", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "返回", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Tab", None, s, &stroke) + f(6.0);
-                label_hint(c, fonts, x, cy, "Tabs", s);
+                label_hint(c, fonts, x, cy, "页签", s);
             }
             HintMode::List => {
                 x = keycap(c, fonts, x, cy, "", Some('u'), s, &stroke);
                 x = keycap(c, fonts, x, cy, "", Some('d'), s, &stroke) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Move", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "移动", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Enter", None, s, &stroke) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Select", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "选择", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Bksp", None, s, &stroke) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Back", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "返回", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Tab", None, s, &stroke) + f(6.0);
-                label_hint(c, fonts, x, cy, "Tabs", s);
+                label_hint(c, fonts, x, cy, "页签", s);
             }
         }
     } else {
         match kind {
             HintMode::Slider => {
                 x = dpad(c, x, cy, true, s) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Adjust", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "调整", s) + f(10.0);
                 x = padbtn(c, fonts, x, cy, 'B', s) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Back", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "返回", s) + f(10.0);
                 x = pill(c, fonts, x, cy, "LB", s) + f(3.0);
                 x = pill(c, fonts, x, cy, "RB", s) + f(6.0);
-                label_hint(c, fonts, x, cy, "Tabs", s);
+                label_hint(c, fonts, x, cy, "页签", s);
             }
             _ => {
                 x = dpad(c, x, cy, false, s) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Move", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "移动", s) + f(10.0);
                 x = padbtn(c, fonts, x, cy, 'A', s) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Select", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "选择", s) + f(10.0);
                 x = padbtn(c, fonts, x, cy, 'B', s) + f(6.0);
-                x = label_hint(c, fonts, x, cy, "Back", s) + f(10.0);
+                x = label_hint(c, fonts, x, cy, "返回", s) + f(10.0);
                 x = pill(c, fonts, x, cy, "LB", s) + f(3.0);
                 x = pill(c, fonts, x, cy, "RB", s) + f(6.0);
-                label_hint(c, fonts, x, cy, "Tabs", s);
+                label_hint(c, fonts, x, cy, "页签", s);
             }
         }
     }
@@ -2328,14 +2399,13 @@ impl Crc32 {
     }
 }
 
-
 /// The speedometer panel (v0.5.4): the preview box's look made small, at scale 1.
 pub const SPEEDO_W: f32 = 168.0;
 pub const SPEEDO_H: f32 = 108.0;
 const SPEEDO_HEAD: f32 = 34.0;
 
-/// Paints the speedometer: the ring, the ink, the header with SPEED and MPH and its ecto line, the number in the
-/// display face. Premultiplied RGBA, (width, height, pixels).
+/// 画速度表：外环、底、带「速度」「英里/小时」的标题栏和它的 ecto 线，以及显示字体的数字。
+/// 返回预乘 RGBA 的 (宽, 高, 像素)。
 pub fn paint_speedo(fonts: &Fonts, number: &str) -> (u32, u32, Vec<u8>) {
     let s = fonts.scale;
     let f = |v: f32| v * s;
@@ -2350,25 +2420,88 @@ pub fn paint_speedo(fonts: &Fonts, number: &str) -> (u32, u32, Vec<u8>) {
     let radius = f(T.radius_panel);
     let head = f(SPEEDO_HEAD);
     let head_bot = scale_alpha(T.head_bot, a_fac);
-    c.rrect_outline(bx - one, by - one, bw + 2.0 * one, bh + 2.0 * one, radius + one, one, T.ring);
-    c.rrect_grad_v(bx, by, bw, bh, radius, scale_alpha(T.ink_top, a_fac), scale_alpha(T.ink_bot, a_fac));
-    c.rrect_grad_v(bx, by, bw, head, radius, scale_alpha(T.head_top, a_fac), head_bot);
-    c.fill(bx as i32, (by + head - f(12.0)) as i32, (bx + bw) as i32, (by + head) as i32, head_bot);
+    c.rrect_outline(
+        bx - one,
+        by - one,
+        bw + 2.0 * one,
+        bh + 2.0 * one,
+        radius + one,
+        one,
+        T.ring,
+    );
+    c.rrect_grad_v(
+        bx,
+        by,
+        bw,
+        bh,
+        radius,
+        scale_alpha(T.ink_top, a_fac),
+        scale_alpha(T.ink_bot, a_fac),
+    );
+    c.rrect_grad_v(
+        bx,
+        by,
+        bw,
+        head,
+        radius,
+        scale_alpha(T.head_top, a_fac),
+        head_bot,
+    );
+    c.fill(
+        bx as i32,
+        (by + head - f(12.0)) as i32,
+        (bx + bw) as i32,
+        (by + head) as i32,
+        head_bot,
+    );
     let line_y = (by + head - one) as i32;
     for x in 0..bw as i32 {
         let a = 0.85 * (1.0 - x as f32 / (bw - 1.0).max(1.0));
-        c.fill(bx as i32 + x, line_y, bx as i32 + x + 1, line_y + stroke(2.0) as i32, fade(T.ecto, a));
+        c.fill(
+            bx as i32 + x,
+            line_y,
+            bx as i32 + x + 1,
+            line_y + stroke(2.0) as i32,
+            fade(T.ecto, a),
+        );
     }
     let cap_top = |atlas: &Atlas| atlas.glyph('P').map_or(atlas.ascent, |g| g.top);
     let label_y = (by + (head - f(T.caption_px)) / 2.0) as i32 + cap_top(&fonts.bold) - one as i32;
-    c.text(&fonts.bold, (bx + f(16.0)) as i32, label_y, "SPEED", T.mist, true, None, 0);
-    let unit = "MPH";
+    c.text(
+        &fonts.bold,
+        (bx + f(16.0)) as i32,
+        label_y,
+        "速度",
+        T.mist,
+        true,
+        None,
+        0,
+    );
+    let unit = "英里/小时";
     let uw = fonts.bold.measure(unit);
-    c.text(&fonts.bold, (bx + bw - f(16.0)) as i32 - uw, label_y, unit, T.mist, true, None, 0);
+    c.text(
+        &fonts.bold,
+        (bx + bw - f(16.0)) as i32 - uw,
+        label_y,
+        unit,
+        T.mist,
+        true,
+        None,
+        0,
+    );
     let nw = fonts.display.measure(number);
     let body_mid = by + head + (bh - head) / 2.0;
     let ny = (body_mid - f(T.title_px) / 2.0) as i32 + cap_top(&fonts.display) / 2;
-    c.text(&fonts.display, (bx + (bw - nw as f32) / 2.0) as i32, ny, number, T.bone, true, None, 0);
+    c.text(
+        &fonts.display,
+        (bx + (bw - nw as f32) / 2.0) as i32,
+        ny,
+        number,
+        T.bone,
+        true,
+        None,
+        0,
+    );
     (w, h, c.px)
 }
 
@@ -2523,22 +2656,36 @@ mod tests {
         });
         let dir = std::env::temp_dir().join(format!("ghst-box-{}", std::process::id()));
         std::fs::create_dir_all(dir.join(picture::FOLDER).join("vehicles")).unwrap();
-        let file = dir.join(picture::FOLDER).join("vehicles").join("banshee.png");
+        let file = dir
+            .join(picture::FOLDER)
+            .join("vehicles")
+            .join("banshee.png");
         // A file named by GHST_BOX_PICTURE (8 bytes of width and height, then premultiplied RGBA) or solid red.
         let raw = std::env::var_os("GHST_BOX_PICTURE").and_then(|p| std::fs::read(p).ok());
         std::fs::write(&file, raw.as_deref().unwrap_or(b"red")).unwrap();
         fn decode(p: &std::path::Path) -> Option<Picture> {
             let b = std::fs::read(p).ok()?;
             if b == b"red" {
-                return Some(Picture { width: 928, height: 432, pixels: [220, 20, 20, 255].repeat(928 * 432) });
+                return Some(Picture {
+                    width: 928,
+                    height: 432,
+                    pixels: [220, 20, 20, 255].repeat(928 * 432),
+                });
             }
             let w = u32::from_le_bytes(b[0..4].try_into().ok()?);
             let h = u32::from_le_bytes(b[4..8].try_into().ok()?);
-            Some(Picture { width: w, height: h, pixels: b[8..].to_vec() })
+            Some(Picture {
+                width: w,
+                height: h,
+                pixels: b[8..].to_vec(),
+            })
         }
         picture::set_source(&dir, decode);
         let l = paint(&v, &Fonts::new(&Dots, 1.0));
-        assert_eq!((l.width, l.height), (plain.width, plain.height + 12 + 320 + 1));
+        assert_eq!(
+            (l.width, l.height),
+            (plain.width, plain.height + 12 + 320 + 1)
+        );
         assert_eq!(plain.height, 694);
         let rgb = l.over([0, 0, 0, 255]);
         let at = |x: u32, y: u32| &rgb[((y * l.width + x) * 4) as usize..][..3];

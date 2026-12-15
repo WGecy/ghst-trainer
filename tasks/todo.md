@@ -1,3 +1,46 @@
+# v0.5.9: instant crash when Traffic is switched off (acedeeno, Dec 14 2026)
+
+- [x] Read the crash log and trace: log ends on the Traffic off line; trace never reached the sweep's first step.
+- [x] Compare with the v0.5.7 log on the same image: Traffic off, density natives and sweep start ran fine there.
+- [x] Remove the only new v0.5.8 code between those points (trains/boats/parked-car generators while Traffic is off).
+- [x] Breadcrumbs: the update Traffic/Pedestrians go off, sweep due/start, each car/person's checks, each delete step.
+- [x] Verify: cargo test, clippy (host and x86_64-pc-windows-msvc, -D warnings), CI on the PR.
+- [ ] In game (acedeeno): Traffic off no longer crashes; if it does, the trace's last line names the step.
+
+# v0.5.6: Traffic / Pedestrians off stay off (acedeeno, Dec 14 2026)
+
+Branch fix/v0.5.6-traffic (worktree /workspace/gta6-port/ghst-v056) off origin/main 9865b37 (v0.5.5). No merge, tag or
+release: acedeeno says yes first. Not testable in game from the box: "built + unit-tested + Windows CI".
+
+- [x] Root cause: more.rs keep_more only held the density natives (new spawns only); nothing removed what was there.
+- [x] Method: Kerosene Density None (MIT): density + ambient range held every update, throttled sweep of ambient
+      cars / people within 100 m; ViceHook, Octane, VINCO only hold density (checked).
+- [x] population.rs (pure logic + tests), viper_port.rs sweep_population, more.rs wiring, two natives in nat.rs.
+- [x] Never swept: player, their vehicle, what GHST made (registry by pointer + id), swap's hidden ped, non-ambient.
+- [x] CHANGELOG 0.5.6, THIRD_PARTY, NOTICE, version 0.5.6.
+- [ ] cargo clippy / test (host + Windows target), deslop, code-review-gate, PR, CI.
+
+---
+
+# v0.5.5: auto repair, waypoint with vehicle, character swap, menu audit (acedeeno, Dec 14 2026)
+
+Branch `feat/v0.5.5` (worktree /workspace/gta6-port/ghst-v055) off origin/main e84aad5 (v0.5.4 released). No tag, no
+release, no merge: acedeeno approves the release. Nothing here can be tried in game from the box: every item is
+"built + unit-tested + Windows CI", in-game status unknown until acedeeno tests.
+
+- [x] Auto repair on by default, vehicle takes no damage (invincible + no burst tyres), ini `auto_repair` (missing = on).
+      Verify: config test (default on, bad value keeps default), more.rs gate lists SET_ENTITY_INVINCIBLE.
+- [x] Remove manual Repair row (`vehicle.repair`) and `Feat::Repair`. Verify: tree tests, clippy.
+- [x] Waypoint with vehicle: move by handle (SET_ENTITY_COORDS native) as well as the engine setter; unread driver or
+      place no longer refuses a pointer-found vehicle; log every step. Verify: waypoint_plan tests.
+- [x] Character swap: Kerosene's order, flags reset from the God setting, old ped cleared / hidden / watched, all logged.
+      Verify: helper tests; behaviour in game unknown.
+- [x] Menu audit: menu-tree.md (v055-notes), exact duplicate removed (Teleport > Nearest vehicle), test for repeats.
+- [x] Version 0.5.5, CHANGELOG, README, NOTICE, THIRD_PARTY, ini files.
+- [ ] deslop + code-review-gate, commit, push, Windows CI green.
+
+---
+
 # v0.5.4: BuckMe, full car customization, unlocks, my cars ring, safe extras + PR #18 (acedeeno, Dec 14 2026)
 
 Branch `feat/v0.5.4` (worktree /workspace/gta6-port/ghst-v054) off origin/main f647749. v0.5.3 (spawn toggle, ghost,

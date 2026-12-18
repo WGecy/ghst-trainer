@@ -982,7 +982,7 @@ pub fn pages() -> Vec<Page> {
             Item::new("custom.tint", "车窗贴膜", "游戏的车窗贴膜。", Kind::Choice(&TINT_LABELS)).new_ok().new_test(),
             Item::new("custom.neon_colour", "霓虹套件", "给你所在的车装这个颜色的霓虹套件：游戏的霓虹会同时点亮所有分区。在 ViceHook 的测试里能在车辆的部件清单上看到；发光本身还没有图片确认。", Kind::Choice(&NEON_LABELS)).new_ok().new_test(),
             Item::new("custom.wheels", "轮毂样式", "游戏的轮毂样式（没有名字，按编号）。", Kind::Choice(&WHEEL_LABELS)).new_ok().new_test(),
-            page("go.rims", "轮圈", "游戏里全部轮圈，按商店名列出（475 个）。打字筛选。", RIMS_PAGE).new_ok().new_test(),
+            page("go.rims", "轮圈", "游戏里全部轮圈，按商店名译为中文列出（475 个）。打字可按英文原名筛选。", RIMS_PAGE).new_ok().new_test(),
             action("custom.random", "随机改装", "随机选主色、副色、贴膜、轮毂样式和轮圈。").new_ok().new_test(),
             action("custom.stock", "原厂", "拆掉自游戏启动以来 GHST 装在你所在车上的部件。它无法恢复在 GHST 之外改过的部件的原厂外观，而且游戏的移除 native 会忽略某些部件，那些部件会留在车上。尚未测试，可能没用。").new_test(),
             toggle("custom.neon_front", "前部霓虹", NEON_ZONE_HELP).new_test(),
@@ -1013,13 +1013,15 @@ pub fn pages() -> Vec<Page> {
         title: "轮圈",
         items: crate::parts_data::RIMS
             .iter()
-            .map(|&(name, part)| {
+            .zip(crate::parts_data::RIMS_EN)
+            .map(|(&(name, part), name_en)| {
                 Item::new(
                     leak(format!("{RIM_PREFIX}{part:08X}")),
                     name,
-                    "给你所在的车装上这些轮圈（游戏的添加 native）。打字筛选。",
+                    "给你所在的车装上这些轮圈（游戏的添加 native）。打字可按英文原名筛选。",
                     Kind::Action,
                 )
+                .alias(name_en)
                 .new_ok()
                 .new_test()
             })

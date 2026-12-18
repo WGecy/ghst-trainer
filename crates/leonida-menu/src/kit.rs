@@ -154,8 +154,8 @@ mod tests {
         all.dedup();
         assert_eq!(all.len(), n, "a part id is in two tables");
         assert!(MAX_PERFORMANCE.iter().all(|p| ENGINE.iter().chain(TRANSMISSION.iter()).any(|e| e.1 == *p)));
-        assert_eq!(TINT_LABELS[10], "Limo Tint");
-        assert_eq!(NEON_LABELS, ["Blue", "White", "Hot Pink", "Green"]);
+        assert_eq!(TINT_LABELS[10], "加长礼车膜");
+        assert_eq!(NEON_LABELS, ["蓝色", "白色", "亮粉色", "绿色"]);
     }
 
     #[test]

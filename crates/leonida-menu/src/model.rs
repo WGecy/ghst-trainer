@@ -64,6 +64,8 @@ impl Badge {
 pub struct Item {
     pub id: Id,
     pub label: &'static str,
+    /// Original-language search text kept alongside a translated label (empty when none).
+    pub alias: &'static str,
     /// The line under the menu while the item is selected.
     pub help: &'static str,
     pub kind: Kind,
@@ -82,6 +84,7 @@ impl Item {
         Item {
             id,
             label,
+            alias: "",
             help,
             kind,
             header: false,
@@ -95,6 +98,7 @@ impl Item {
         Item {
             id,
             label,
+            alias: "",
             help: "",
             kind: Kind::Header,
             header: true,
@@ -135,6 +139,12 @@ impl Item {
 
     pub const fn hide_when_searching(mut self) -> Item {
         self.hide_when_searching = true;
+        self
+    }
+
+    /// Keeps the original-language name searchable while the row shows a Chinese label.
+    pub const fn alias(mut self, alias: &'static str) -> Item {
+        self.alias = alias;
         self
     }
 }
@@ -310,7 +320,7 @@ pub struct View {
     pub caption: String,
     /// The parent page's title when this is a sub page.
     pub crumb: Option<String>,
-    /// `selected / count`, or `shown of total` / `N models` on a searchable page.
+    /// `selected / count`, or `显示 shown / 共 total 项` on a filtered searchable page.
     pub counter: String,
     /// The rows shown (at most [`Menu::visible`], or one less when the search field is on).
     pub rows: Vec<Row>,
@@ -521,7 +531,7 @@ impl Menu {
             return true;
         }
         let hay = |s: &str| s.to_ascii_lowercase().replace(' ', "_");
-        hay(item.label).contains(&q) || hay(item.id).contains(&q)
+        hay(item.label).contains(&q) || hay(item.id).contains(&q) || hay(item.alias).contains(&q)
     }
 
     fn listed(&self) -> Vec<&Item> {
@@ -642,9 +652,7 @@ impl Menu {
         }
         let cur = listed
             .get(self.cursor().selected)
-            .and_then(|i| i.label.chars().find(|c| c.is_ascii_alphabetic()))
-            .map(|c| c.to_ascii_uppercase())
-            .unwrap_or('A');
+            .map_or('A', |i| item_letter(i));
         let start = self.cursor().selected;
         let mut best: Option<(char, usize)> = None;
         for k in 1..=n {
@@ -652,12 +660,7 @@ impl Menu {
             if listed[i].header {
                 continue;
             }
-            let ch = listed[i]
-                .label
-                .chars()
-                .find(|c| c.is_ascii_alphabetic())
-                .map(|c| c.to_ascii_uppercase())
-                .unwrap_or('A');
+            let ch = item_letter(listed[i]);
             if ch > cur && best.is_none_or(|(b, _)| ch < b) {
                 best = Some((ch, i));
             }
@@ -670,13 +673,7 @@ impl Menu {
                 .iter()
                 .enumerate()
                 .filter(|(_, it)| !it.header)
-                .min_by_key(|(_, it)| {
-                    it.label
-                        .chars()
-                        .find(|c| c.is_ascii_alphabetic())
-                        .map(|c| c.to_ascii_uppercase())
-                        .unwrap_or('A')
-                })
+                .min_by_key(|(_, it)| item_letter(it))
                 .map(|(i, _)| i)
                 .unwrap_or(start)
         };
@@ -1040,7 +1037,7 @@ impl Menu {
             if s.query.is_empty() {
                 format!("{} {}", s.total, s.noun)
             } else {
-                format!("{} of {}", s.shown, s.total)
+                format!("显示 {} / 共 {} 项", s.shown, s.total)
             }
         } else if count == 0 {
             "0 / 0".into()
@@ -1105,11 +1102,22 @@ impl Menu {
 }
 
 fn search_noun(title: &str) -> &'static str {
-    if title == "武器" {
-        "武器"
-    } else {
-        "载具"
+    match title {
+        "武器" => "武器",
+        "角色" => "角色",
+        "轮圈" => "轮圈",
+        _ => "载具",
     }
+}
+
+/// First ASCII letter used by the letter-jump shortcut, falling back to the original-language alias.
+fn item_letter(item: &Item) -> char {
+    item.label
+        .chars()
+        .chain(item.alias.chars())
+        .find(|c| c.is_ascii_alphabetic())
+        .map(|c| c.to_ascii_uppercase())
+        .unwrap_or('A')
 }
 
 fn is_segment(options: &[&str]) -> bool {

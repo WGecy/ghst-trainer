@@ -728,7 +728,7 @@ fn draw_preview(
             fade(T.ecto, a),
         );
     }
-    let label = "PREVIEW";
+    let label = "预览";
     let label_top = by + f(14.0);
     let lx = (bx + f(18.0)).round() as i32;
     c.text(
@@ -2109,16 +2109,16 @@ fn draw_hints(
                 x = keycap(c, fonts, x, cy, "", Some('u'), s, &stroke);
                 x = keycap(c, fonts, x, cy, "", Some('d'), s, &stroke) + f(6.0);
                 x = label_hint(c, fonts, x, cy, "移动", s) + f(10.0);
-                x = keycap(c, fonts, x, cy, "Enter", None, s, &stroke) + f(6.0);
+                x = keycap(c, fonts, x, cy, "回车", None, s, &stroke) + f(6.0);
                 x = label_hint(c, fonts, x, cy, "选择", s) + f(10.0);
-                x = keycap(c, fonts, x, cy, "Bksp", None, s, &stroke) + f(6.0);
+                x = keycap(c, fonts, x, cy, "退格", None, s, &stroke) + f(6.0);
                 label_hint(c, fonts, x, cy, "删除", s);
             }
             HintMode::Slider => {
                 x = keycap(c, fonts, x, cy, "", Some('l'), s, &stroke);
                 x = keycap(c, fonts, x, cy, "", Some('r'), s, &stroke) + f(6.0);
                 x = label_hint(c, fonts, x, cy, "调整", s) + f(10.0);
-                x = keycap(c, fonts, x, cy, "Bksp", None, s, &stroke) + f(6.0);
+                x = keycap(c, fonts, x, cy, "退格", None, s, &stroke) + f(6.0);
                 x = label_hint(c, fonts, x, cy, "返回", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Tab", None, s, &stroke) + f(6.0);
                 label_hint(c, fonts, x, cy, "页签", s);
@@ -2127,9 +2127,9 @@ fn draw_hints(
                 x = keycap(c, fonts, x, cy, "", Some('u'), s, &stroke);
                 x = keycap(c, fonts, x, cy, "", Some('d'), s, &stroke) + f(6.0);
                 x = label_hint(c, fonts, x, cy, "移动", s) + f(10.0);
-                x = keycap(c, fonts, x, cy, "Enter", None, s, &stroke) + f(6.0);
+                x = keycap(c, fonts, x, cy, "回车", None, s, &stroke) + f(6.0);
                 x = label_hint(c, fonts, x, cy, "选择", s) + f(10.0);
-                x = keycap(c, fonts, x, cy, "Bksp", None, s, &stroke) + f(6.0);
+                x = keycap(c, fonts, x, cy, "退格", None, s, &stroke) + f(6.0);
                 x = label_hint(c, fonts, x, cy, "返回", s) + f(10.0);
                 x = keycap(c, fonts, x, cy, "Tab", None, s, &stroke) + f(6.0);
                 label_hint(c, fonts, x, cy, "页签", s);
